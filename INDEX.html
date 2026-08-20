@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <title>Sistema de Facturación Multi-Dispositivo</title>
+
+  <!-- Librería docx.js para generar archivos Word -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  
+  <!-- Librería SheetJS para generar y descargar archivos Excel (.xlsx) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --word-blue: #1e40af;
+      --word-blue-hover: #1e3a8a;
+      --excel-green: #15803d;
+      --excel-green-hover: #166534;
+      --credit-purple: #7c3aed;
+      --credit-purple-hover: #6d28d9;
+      --save-orange: #d97706;
+      --save-orange-hover: #b45309;
+      --bg: #f1f5f9;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #ef4444;
+      --success: #10b981;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0.75rem;
+    }
+
+    .hidden { display: none !important; }
+
+    /* AUTHENTICATION */
+    .auth-wrapper {
+      min-height: 90vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .auth-container {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card-bg);
+      padding: 2rem 1.5rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .auth-brand { font-size: 2.5rem; margin-bottom: 0.25rem; }
+    .auth-title { font-size: 1.5rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
+    .auth-subtitle { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem; }
+    
+    .auth-form { display: flex; flex-direction: column; gap: 1rem; text-align: left; }
+    .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+    .form-group label { font-size: 0.8rem; font-weight: 600; color: #475569; }
+    
+    .auth-input {
+      width: 100%;
+      border: 1px solid var(--border);
+      padding: 0.75rem 0.8rem;
+      border-radius: 8px;
+      font-size: 16px;
+      color: var(--text);
+      background-color: #fff;
+    }
+
+    .auth-input:focus {
+      border-color: var(--primary);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .alert-msg { padding: 0.7rem; border-radius: 8px; font-size: 0.85rem; display: none; font-weight: 500; }
+    .alert-danger { background-color: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+    .alert-success { background-color: #ecfdf5; color: var(--success); border: 1px solid #a7f3d0; }
+
+    .auth-toggle { margin-top: 1.5rem; font-size: 0.85rem; color: var(--text-muted); }
+    .auth-toggle a { color: var(--primary); font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+    /* LAYOUT & TOOLBAR */
+    .app-viewport {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .app-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card-bg);
+      padding: 0.75rem 1rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .user-badge { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; font-weight: 600; color: #334155; }
+    .user-avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--primary); color: white; display: flex;
+      align-items: center; justify-content: center; font-weight: bold; font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+
+    .toolbar {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      background: var(--card-bg);
+      padding: 1rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      width: 100%;
+      align-items: center;
+    }
+
+    .paper-selector {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      background: #f8fafc;
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+      border: 1px solid var(--border);
+      flex: 1 1 auto;
+    }
+
+    .paper-selector select, .filter-select {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.5rem;
+      background: white;
+      font-weight: 600;
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 0.6rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      text-align: center;
+      transition: all 0.15s ease;
+      touch-action: manipulation;
+    }
+
+    .btn-flex-1 { flex: 1 1 calc(50% - 0.25rem); }
+    .btn-full { flex: 1 1 100%; }
+
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:active { background: var(--primary-hover); }
+    .btn-save { background: var(--save-orange); color: white; }
+    .btn-save:active { background: var(--save-orange-hover); }
+    .btn-word { background: var(--word-blue); color: white; }
+    .btn-word:active { background: var(--word-blue-hover); }
+    .btn-excel { background: var(--excel-green); color: white; }
+    .btn-excel:active { background: var(--excel-green-hover); }
+    .btn-credit { background: var(--credit-purple); color: white; }
+    .btn-credit:active { background: var(--credit-purple-hover); }
+    .btn-outline { background: #f8fafc; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:active { background: #e2e8f0; }
+    .btn-danger { background: var(--danger); color: white; padding: 0.4rem 0.6rem; font-size: 0.85rem; min-height: 38px; }
+    .btn-logout { background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; min-height: 36px; padding: 0.3rem 0.75rem; font-size: 0.8rem; }
+
+    /* INVOICE CARD */
+    .invoice-card {
+      width: 100%;
+      background: var(--card-bg);
+      padding: 1.25rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .header-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .company-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 0.3rem;
+    }
+
+    .invoice-title {
+      font-size: 1.6rem;
+      font-weight: 800;
+      text-align: left;
+      color: #0f172a;
+      text-transform: uppercase;
+      letter-spacing: -0.5px;
+    }
+
+    input, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      padding: 0.55rem;
+      border-radius: 6px;
+      font-size: 16px;
+      color: var(--text);
+      background-color: #fff;
+    }
+
+    textarea { resize: vertical; min-height: 70px; }
+    .field-label { font-size: 0.75rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); margin-bottom: 0.3rem; }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      background: #f8fafc;
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+      border: 1px solid var(--border);
+    }
+
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+      margin-bottom: 1rem;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 480px;
+    }
+
+    .items-table th {
+      background: #f1f5f9;
+      padding: 0.6rem 0.5rem;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .items-table td {
+      padding: 0.4rem 0.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .items-table td.number-col { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .totals-container {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 1rem;
+    }
+
+    .totals-table {
+      width: 100%;
+      max-width: 320px;
+      border-collapse: collapse;
+    }
+
+    .totals-table td { padding: 0.4rem 0; text-align: right; }
+    .totals-table tr.total-row td {
+      font-weight: 800;
+      font-size: 1.25rem;
+      color: var(--primary);
+      border-top: 2px solid var(--border);
+      padding-top: 0.6rem;
+    }
+
+    .tax-input { width: 50px; text-align: center; display: inline-block; padding: 0.25rem; }
+
+    /* MODAL DE VENTAS SEMANALES */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 1rem;
+    }
+    .modal-content {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 680px;
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      gap: 0.5rem;
+    }
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .sales-summary-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+
+    .badge-pago {
+      padding: 0.25rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-contado { background-color: #dcfce7; color: #15803d; }
+    .badge-credito { background-color: #f3e8ff; color: #6d28d9; }
+
+    /* RESPONSIVE DESKTOP */
+    @media (min-width: 640px) {
+      body { padding: 1.5rem 1rem; }
+      .btn-flex-1 { flex: 1 1 auto; }
+      .btn-full { flex: 0 1 auto; }
+      .toolbar { flex-direction: row; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; }
+      .toolbar-row { width: auto; }
+      .invoice-card { padding: 2.5rem; }
+      .header-grid { grid-template-columns: 1fr 1fr; gap: 2rem; }
+      .invoice-title { text-align: right; font-size: 2.2rem; }
+      .details-grid { grid-template-columns: repeat(3, 1fr); }
+
+      input, textarea {
+        border-color: transparent;
+        font-size: 0.95rem;
+      }
+      
+      input:hover, textarea:hover, input:focus, textarea:focus {
+        border-color: var(--border);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      body { padding: 2.5rem 1rem; }
+      .invoice-card { padding: 3rem; }
+    }
+
+    /* PRINT STYLES */
+    @media print {
+      body { background: white !important; padding: 0 !important; margin: 0 !important; color: black !important; }
+      .app-header, .toolbar, .btn-action, .no-print, .auth-wrapper { display: none !important; }
+      .invoice-card { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 auto !important; width: 100% !important; }
+      input, textarea { border: none !important; background: transparent !important; padding: 0 !important; color: #000 !important; }
+      .items-table { min-width: 100% !important; }
+
+      body.ticket-print .invoice-card { font-size: 11px !important; }
+      body.ticket-print .company-title { font-size: 15px !important; text-align: center !important; color: black !important; }
+      body.ticket-print .invoice-title { font-size: 16px !important; text-align: center !important; margin-top: 4px; }
+      body.ticket-print .header-grid,
+      body.ticket-print .details-grid { grid-template-columns: 1fr !important; gap: 0.3rem !important; background: transparent !important; padding: 0 !important; border: none !important; }
+      body.ticket-print .items-table th, 
+      body.ticket-print .items-table td { padding: 2px 0 !important; font-size: 10px !important; }
+      body.ticket-print .totals-container { justify-content: stretch !important; }
+      body.ticket-print .totals-table { max-width: 100% !important; width: 100% !important; }
+      body.ticket-print .totals-table tr.total-row td { color: black !important; font-size: 13px !important; }
+
+      body.printing-sales .invoice-card { display: none !important; }
+      body.printing-sales .modal-overlay { position: static !important; background: none !important; padding: 0 !important; display: block !important; }
+      body.printing-sales .modal-content { box-shadow: none !important; border: none !important; max-width: 100% !important; padding: 0 !important; }
+      body.printing-sales .modal-header .btn { display: none !important; }
+      body.printing-sales .table-container { max-height: none !important; overflow: visible !important; }
+    }
+  </style>
+
+  <style id="dynamic-print-style">
+    @page { size: A4 portrait; margin: 10mm; }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN & REGISTRO -->
+  <div id="auth-section" class="auth-wrapper">
+    <div class="auth-container">
+      <div class="auth-brand">🔐</div>
+      <h2 id="auth-title" class="auth-title">Iniciar Sesión</h2>
+      <p id="auth-subtitle" class="auth-subtitle">Accede desde cualquier dispositivo</p>
+
+      <div id="auth-alert" class="alert-msg"></div>
+
+      <form class="auth-form" onsubmit="procesarAuth(event)">
+        <div class="form-group">
+          <label for="auth-username">Usuario</label>
+          <input type="text" id="auth-username" class="auth-input" placeholder="Ej. admin" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="auth-password">Contraseña</label>
+          <input type="password" id="auth-password" class="auth-input" placeholder="••••••••" required autocomplete="current-password">
+        </div>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full" style="margin-top: 0.5rem;">
+          Ingresar al Sistema
+        </button>
+      </form>
+
+      <div class="auth-toggle">
+        <span id="toggle-text">¿No tienes cuenta?</span> 
+        <a id="toggle-link" onclick="alternarModoAuth()">Regístrate aquí</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="app-section" class="app-viewport hidden">
+    
+    <div class="app-header no-print">
+      <div class="user-badge">
+        <div id="user-avatar" class="user-avatar">U</div>
+        <div>
+          <span id="user-name-display">Usuario</span>
+          <div style="font-size: 0.7rem; color: var(--text-muted); font-weight: normal;">Sesión Activa</div>
+        </div>
+      </div>
+      <button class="btn btn-logout" onclick="cerrarSesion()">
+        🚪 Cerrar Sesión
+      </button>
+    </div>
+
+    <div class="toolbar no-print">
+      <div class="toolbar-row">
+        <button class="btn btn-primary btn-full" onclick="imprimirFactura()">
+          🖨️ Imprimir Factura
+        </button>
+
+        <div class="paper-selector">
+          <span>🖨️ Papel:</span>
+          <select id="paper-type" onchange="cambiarTipoPapel(this.value)">
+            <option value="A4">A4 (Estándar)</option>
+            <option value="Letter">Carta (Letter)</option>
+            <option value="80mm">Ticket (80mm)</option>
+            <option value="58mm">Ticket (58mm)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <button class="btn btn-save btn-flex-1" onclick="guardarFacturaSoloLocal()">
+          💾 Guardar
+        </button>
+        <button class="btn btn-excel btn-flex-1" onclick="guardarEnLocalStorage(true, 'Contado')">
+          💵 Venta al Contado
+        </button>
+        <button class="btn btn-credit btn-flex-1" onclick="venderACredito()">
+          💳 Venta a Crédito
+        </button>
+        <button class="btn btn-word btn-flex-1" onclick="exportarWord()">
+          📄 Exportar Word
+        </button>
+      </div>
+
+      <div class="toolbar-row">
+        <button class="btn btn-outline btn-full" onclick="mostrarVentasSemanales('Todas')">
+          📊 Visualizar e Imprimir Registro de Ventas
+        </button>
+      </div>
+    </div>
+
+    <!-- HOJA DE FACTURA -->
+    <div class="invoice-card" id="invoice">
+      
+      <div class="header-grid">
+        <div>
+          <input type="text" id="issuer-name" class="company-title" value="Mi Empresa S.A." oninput="autoGuardarDebounce()">
+          <textarea id="issuer-details" placeholder="RNC, Dirección, Teléfono" oninput="autoGuardarDebounce()">RNC: 1-30-00000-1&#10;Av. Principal #123, Santo Domingo&#10;contacto@miempresa.com | Tel: (809) 555-0199</textarea>
+        </div>
+        <div>
+          <h1 class="invoice-title">FACTURA</h1>
+        </div>
+      </div>
+
+      <div class="details-grid">
+        <div>
+          <div class="field-label">Cliente</div>
+          <input type="text" id="client-name" value="Cliente Ejemplo S.R.L." oninput="autoGuardarDebounce()">
+          <input type="text" id="client-id" value="RNC: 101-00000-2" oninput="autoGuardarDebounce()">
+          <input type="text" id="client-address" value="Calle Comercial #45" oninput="autoGuardarDebounce()">
+        </div>
+        <div>
+          <div class="field-label">N° Factura</div>
+          <input type="text" id="invoice-number" value="FAC-0001" oninput="autoGuardarDebounce()">
+        </div>
+        <div>
+          <div class="field-label">Fecha de Emisión</div>
+          <input type="date" id="invoice-date" onchange="autoGuardarDebounce()">
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table class="items-table">
+          <thead>
+            <tr>
+              <th style="width: 45%;">Descripción</th>
+              <th style="width: 15%; text-align: right;">Cant.</th>
+              <th style="width: 20%; text-align: right;">Precio</th>
+              <th style="width: 15%; text-align: right;">Importe</th>
+              <th style="width: 5%;" class="no-print"></th>
+            </tr>
+          </thead>
+          <tbody id="items-body"></tbody>
+        </table>
+      </div>
+
+      <button class="btn btn-outline no-print btn-action btn-full" onclick="agregarFila()" style="margin-bottom: 1.5rem;">
+        ➕ Añadir Línea
+      </button>
+
+      <div class="totals-container">
+        <table class="totals-table">
+          <tr>
+            <td><strong>Subtotal:</strong></td>
+            <td id="subtotal-val" class="number-col">$0.00</td>
+          </tr>
+          <tr>
+            <td>
+              <strong>ITBIS / IVA (</strong><input type="number" id="tax-rate" class="tax-input" value="18" min="0" max="100" oninput="calcularTotales(); autoGuardarDebounce();"><strong>%):</strong>
+            </td>
+            <td id="tax-val" class="number-col">$0.00</td>
+          </tr>
+          <tr class="total-row">
+            <td>Total:</td>
+            <td id="total-val" class="number-col">$0.00</td>
+          </tr>
+        </table>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- MODAL VENTAS REGISTRADAS -->
+  <div id="sales-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 style="font-size: 1.2rem; font-weight: 700;" id="sales-modal-title">📈 Reporte de Ventas</h3>
+        <div class="modal-actions">
+          <select id="sales-filter-select" class="filter-select no-print" onchange="mostrarVentasSemanales(this.value)">
+            <option value="Todas">Ver Todas</option>
+            <option value="Contado">Solo Contado</option>
+            <option value="Crédito">Solo Crédito</option>
+          </select>
+          <button class="btn btn-primary" onclick="imprimirReporteVentas()" style="min-height: 38px; padding: 0.4rem 0.8rem;">
+            🖨️ Imprimir
+          </button>
+          <button class="btn btn-danger" onclick="cerrarModalVentas()">✕</button>
+        </div>
+      </div>
+      <div class="sales-summary-box">
+        <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">TOTAL ACUMULADO FILTRADO</span>
+        <h2 id="weekly-total-amount" style="font-size: 2rem; color: var(--primary); font-weight: 800;">$0.00</h2>
+      </div>
+      <div class="table-container" style="max-height: 250px; overflow-y: auto;">
+        <table class="items-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>N° Factura</th>
+              <th>Cliente</th>
+              <th>Condición</th>
+              <th style="text-align: right;">Monto</th>
+              <th style="width: 5%;" class="no-print"></th>
+            </tr>
+          </thead>
+          <tbody id="weekly-sales-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let debounceTimer;
+    let filtroActual = 'Todas';
+    const currencyFormatter = new Intl.NumberFormat('es-DO', { style: 'currency', currency: 'DOP' });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      verificarSesion();
+    });
+
+    function cambiarTipoPapel(tipo) {
+      const dynamicStyle = document.getElementById('dynamic-print-style');
+      const body = document.body;
+
+      if (tipo === '80mm') {
+        dynamicStyle.innerHTML = `@page { size: 80mm auto; margin: 3mm; }`;
+        body.classList.add('ticket-print');
+      } else if (tipo === '58mm') {
+        dynamicStyle.innerHTML = `@page { size: 58mm auto; margin: 2mm; }`;
+        body.classList.add('ticket-print');
+      } else if (tipo === 'Letter') {
+        dynamicStyle.innerHTML = `@page { size: letter portrait; margin: 10mm; }`;
+        body.classList.remove('ticket-print');
+      } else {
+        dynamicStyle.innerHTML = `@page { size: A4 portrait; margin: 10mm; }`;
+        body.classList.remove('ticket-print');
+      }
+    }
+
+    function imprimirFactura() {
+      document.body.classList.remove('printing-sales');
+      window.print();
+    }
+
+    function imprimirReporteVentas() {
+      document.body.classList.add('printing-sales');
+      window.print();
+      document.body.classList.remove('printing-sales');
+    }
+
+    let modoRegistro = false;
+
+    function inicializarUsuarios() {
+      const usuarios = JSON.parse(localStorage.getItem('sys_usuarios') || '{}');
+      if (!usuarios['admin']) {
+        usuarios['admin'] = '1234';
+        localStorage.setItem('sys_usuarios', JSON.stringify(usuarios));
+      }
+    }
+
+    function verificarSesion() {
+      inicializarUsuarios();
+      const usuarioActivo = localStorage.getItem('sys_usuario_activo');
+      if (usuarioActivo) {
+        mostrarApp(usuarioActivo);
+      } else {
+        mostrarLogin();
+      }
+    }
+
+    function alternarModoAuth() {
+      modoRegistro = !modoRegistro;
+      const alertBox = document.getElementById('auth-alert');
+      alertBox.style.display = 'none';
+
+      document.getElementById('auth-title').textContent = modoRegistro ? 'Crear Cuenta' : 'Iniciar Sesión';
+      document.getElementById('auth-subtitle').textContent = modoRegistro ? 'Registra tus datos para acceder' : 'Accede desde cualquier dispositivo';
+      document.getElementById('auth-submit-btn').textContent = modoRegistro ? 'Registrarse' : 'Ingresar al Sistema';
+      document.getElementById('toggle-text').textContent = modoRegistro ? '¿Ya tienes una cuenta?' : '¿No tienes cuenta?';
+      document.getElementById('toggle-link').textContent = modoRegistro ? 'Inicia sesión' : 'Regístrate aquí';
+    }
+
+    function procesarAuth(event) {
+      event.preventDefault();
+      const user = document.getElementById('auth-username').value.trim().toLowerCase();
+      const pass = document.getElementById('auth-password').value.trim();
+
+      if (!user || !pass) {
+        mostrarAlertaAuth('Por favor completa todos los campos', 'danger');
+        return;
+      }
+
+      const usuarios = JSON.parse(localStorage.getItem('sys_usuarios') || '{}');
+
+      if (modoRegistro) {
+        if (usuarios[user]) {
+          mostrarAlertaAuth('El nombre de usuario ya existe', 'danger');
+        } else {
+          usuarios[user] = pass;
+          localStorage.setItem('sys_usuarios', JSON.stringify(usuarios));
+          localStorage.setItem('sys_usuario_activo', user);
+          mostrarAlertaAuth('¡Cuenta creada exitosamente!', 'success');
+          setTimeout(() => mostrarApp(user), 600);
+        }
+      } else {
+        if (usuarios[user] && usuarios[user] === pass) {
+          localStorage.setItem('sys_usuario_activo', user);
+          mostrarAlertaAuth('¡Bienvenido!', 'success');
+          setTimeout(() => mostrarApp(user), 400);
+        } else {
+          mostrarAlertaAuth('Usuario o contraseña incorrectos', 'danger');
+        }
+      }
+    }
+
+    function mostrarAlertaAuth(mensaje, tipo) {
+      const alertBox = document.getElementById('auth-alert');
+      alertBox.textContent = mensaje;
+      alertBox.className = `alert-msg alert-${tipo}`;
+      alertBox.style.display = 'block';
+    }
+
+    function mostrarApp(username) {
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('app-section').classList.remove('hidden');
+
+      document.getElementById('user-name-display').textContent = username;
+      document.getElementById('user-avatar').textContent = username.charAt(0).toUpperCase();
+
+      cargarDatosUsuario(username);
+    }
+
+    function mostrarLogin() {
+      document.getElementById('app-section').classList.add('hidden');
+      document.getElementById('auth-section').classList.remove('hidden');
+      document.getElementById('auth-username').value = '';
+      document.getElementById('auth-password').value = '';
+      document.getElementById('auth-alert').style.display = 'none';
+    }
+
+    function cerrarSesion() {
+      localStorage.removeItem('sys_usuario_activo');
+      mostrarLogin();
+    }
+
+    async function exportarWord() {
+      const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType } = docx;
+
+      const numFactura = document.getElementById('invoice-number').value || 'FAC-0001';
+      const issuerName = document.getElementById('issuer-name').value;
+      const issuerDetails = document.getElementById('issuer-details').value;
+      const clientName = document.getElementById('client-name').value;
+      const clientId = document.getElementById('client-id').value;
+      const clientAddress = document.getElementById('client-address').value;
+      const invoiceDate = document.getElementById('invoice-date').value;
+      
+      const items = obtenerItemsActuales();
+      const subtotal = items.reduce((sum, item) => sum + (item.qty * item.price), 0);
+      const taxRate = Math.max(0, parseFloat(document.getElementById('tax-rate').value) || 0);
+      const tax = subtotal * (taxRate / 100);
+      const total = subtotal + tax;
+
+      const tableRows = [
+        new TableRow({
+          children: [
+            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Descripción", bold: true })] })], width: { size: 45, type: WidthType.PERCENTAGE } }),
+            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Cant.", bold: true })], alignment: AlignmentType.RIGHT })], width: { size: 15, type: WidthType.PERCENTAGE } }),
+            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Precio", bold: true })], alignment: AlignmentType.RIGHT })], width: { size: 20, type: WidthType.PERCENTAGE } }),
+            new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Importe", bold: true })], alignment: AlignmentType.RIGHT })], width: { size: 20, type: WidthType.PERCENTAGE } })
+          ]
+        })
+      ];
+
+      items.forEach(item => {
+        tableRows.push(
+          new TableRow({
+            children: [
+              new TableCell({ children: [new Paragraph(item.description)] }),
+              new TableCell({ children: [new Paragraph({ text: item.qty.toString(), alignment: AlignmentType.RIGHT })] }),
+              new TableCell({ children: [new Paragraph({ text: currencyFormatter.format(item.price), alignment: AlignmentType.RIGHT })] }),
+              new TableCell({ children: [new Paragraph({ text: currencyFormatter.format(item.qty * item.price), alignment: AlignmentType.RIGHT })] })
+            ]
+          })
+        );
+      });
+
+      const doc = new Document({
+        sections: [{
+          properties: {},
+          children: [
+            new Paragraph({
+              children: [new TextRun({ text: issuerName, bold: true, size: 32, color: "2563EB" })]
+            }),
+            new Paragraph({
+              children: [new TextRun({ text: issuerDetails })]
+            }),
+            new Paragraph({ text: "" }),
+            new Paragraph({
+              children: [new TextRun({ text: `FACTURA: ${numFactura}`, bold: true, size: 28 })],
+              alignment: AlignmentType.RIGHT
+            }),
+            new Paragraph({ text: "" }),
+            new Paragraph({
+              children: [
+                new TextRun({ text: "Cliente: ", bold: true }),
+                new TextRun(clientName),
+                new TextRun({ text: `\n${clientId}\n${clientAddress}` })
+              ]
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({ text: "Fecha: ", bold: true }),
+                new TextRun(invoiceDate)
+              ]
+            }),
+            new Paragraph({ text: "" }),
+            new Table({
+              rows: tableRows,
+              width: { size: 100, type: WidthType.PERCENTAGE }
+            }),
+            new Paragraph({ text: "" }),
+            new Paragraph({
+              children: [new TextRun({ text: `Subtotal: ${currencyFormatter.format(subtotal)}`, bold: true })],
+              alignment: AlignmentType.RIGHT
+            }),
+            new Paragraph({
+              children: [new TextRun({ text: `ITBIS / IVA (${taxRate}%): ${currencyFormatter.format(tax)}`, bold: true })],
+              alignment: AlignmentType.RIGHT
+            }),
+            new Paragraph({
+              children: [new TextRun({ text: `Total: ${currencyFormatter.format(total)}`, bold: true, size: 24, color: "2563EB" })],
+              alignment: AlignmentType.RIGHT
+            })
+          ]
+        }]
+      });
+
+      const blob = await Packer.toBlob(doc);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Factura_${numFactura}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    const estadoInicial = {
+      issuerName: "Mi Empresa S.A.",
+      issuerDetails: "RNC: 1-30-00000-1\nAv. Principal #123, Santo Domingo\ncontacto@miempresa.com | Tel: (809) 555-0199",
+      clientName: "Cliente Ejemplo S.R.L.",
+      clientId: "RNC: 101-00000-2",
+      clientAddress: "Calle Comercial #45",
+      invoiceNumber: "FAC-0001",
+      taxRate: 18,
+      items: [
+        { description: "Servicios de Consultoría", qty: 1, price: 15000 },
+        { description: "Desarrollo Web Responsive", qty: 1, price: 25000 }
+      ]
+    };
+
+    function autoGuardarDebounce() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        guardarFacturaSoloLocal(false);
+      }, 500);
+    }
+
+    function cargarDatosUsuario(user) {
+      const dataStr = localStorage.getItem(`sys_data_${user}`);
+      let data = estadoInicial;
+
+      if (dataStr) {
+        try { data = JSON.parse(dataStr); } catch (e) { console.error(e); }
+      }
+
+      document.getElementById('issuer-name').value = data.issuerName || '';
+      document.getElementById('issuer-details').value = data.issuerDetails || '';
+      document.getElementById('client-name').value = data.clientName || '';
+      document.getElementById('client-id').value = data.clientId || '';
+      document.getElementById('client-address').value = data.clientAddress || '';
+      document.getElementById('invoice-number').value = data.invoiceNumber || 'FAC-0001';
+      document.getElementById('tax-rate').value = data.taxRate !== undefined ? data.taxRate : 18;
+
+      const hoy = new Date().toISOString().split('T')[0];
+      document.getElementById('invoice-date').value = data.invoiceDate || hoy;
+
+      const itemsBody = document.getElementById('items-body');
+      itemsBody.innerHTML = '';
+      const items = (data.items && data.items.length) ? data.items : estadoInicial.items;
+
+      items.forEach(item => agregarFila(item.description, item.qty, item.price));
+      calcularTotales();
+    }
+
+    function agregarFila(desc = '', cant = 1, precio = 0) {
+      const tbody = document.getElementById('items-body');
+      const tr = document.createElement('tr');
+
+      tr.innerHTML = `
+        <td><input type="text" class="item-desc" value="${desc}" placeholder="Descripción del artículo..." oninput="calcularTotales(); autoGuardarDebounce();"></td>
+        <td><input type="number" class="item-qty" value="${cant}" min="0" step="any" style="text-align: right;" oninput="calcularTotales(); autoGuardarDebounce();"></td>
+        <td><input type="number" class="item-price" value="${precio}" min="0" step="any" style="text-align: right;" oninput="calcularTotales(); autoGuardarDebounce();"></td>
+        <td class="number-col item-total">$0.00</td>
+        <td class="no-print" style="text-align: center;"><button class="btn btn-danger" onclick="eliminarFila(this)">✕</button></td>
+      `;
+
+      tbody.appendChild(tr);
+      calcularTotales();
+    }
+
+    function eliminarFila(btn) {
+      const row = btn.closest('tr');
+      row.remove();
+      calcularTotales();
+      autoGuardarDebounce();
+    }
+
+    function obtenerItemsActuales() {
+      const rows = document.querySelectorAll('#items-body tr');
+      const items = [];
+
+      rows.forEach(row => {
+        const desc = row.querySelector('.item-desc').value;
+        const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+        const price = parseFloat(row.querySelector('.item-price').value) || 0;
+        items.push({ description: desc, qty, price });
+      });
+
+      return items;
+    }
+
+    function calcularTotales() {
+      const rows = document.querySelectorAll('#items-body tr');
+      let subtotal = 0;
+
+      rows.forEach(row => {
+        const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+        const price = parseFloat(row.querySelector('.item-price').value) || 0;
+        const total = qty * price;
+        subtotal += total;
+        row.querySelector('.item-total').textContent = currencyFormatter.format(total);
+      });
+
+      const taxRate = Math.max(0, parseFloat(document.getElementById('tax-rate').value) || 0);
+      const tax = subtotal * (taxRate / 100);
+      const totalGeneral = subtotal + tax;
+
+      document.getElementById('subtotal-val').textContent = currencyFormatter.format(subtotal);
+      document.getElementById('tax-val').textContent = currencyFormatter.format(tax);
+      document.getElementById('total-val').textContent = currencyFormatter.format(totalGeneral);
+
+      return { subtotal, tax, totalGeneral };
+    }
+
+    function guardarFacturaSoloLocal(mostrarAlerta = true) {
+      const user = localStorage.getItem('sys_usuario_activo');
+      if (!user) return;
+
+      const data = {
+        issuerName: document.getElementById('issuer-name').value,
+        issuerDetails: document.getElementById('issuer-details').value,
+        clientName: document.getElementById('client-name').value,
+        clientId: document.getElementById('client-id').value,
+        clientAddress: document.getElementById('client-address').value,
+        invoiceNumber: document.getElementById('invoice-number').value,
+        invoiceDate: document.getElementById('invoice-date').value,
+        taxRate: parseFloat(document.getElementById('tax-rate').value) || 0,
+        items: obtenerItemsActuales()
+      };
+
+      localStorage.setItem(`sys_data_${user}`, JSON.stringify(data));
+      if (mostrarAlerta) alert('¡Borrador guardado correctamente!');
+    }
+
+    function guardarEnLocalStorage(notificar = true, condicion = 'Contado') {
+      const user = localStorage.getItem('sys_usuario_activo');
+      if (!user) return;
+
+      guardarFacturaSoloLocal(false);
+
+      const { totalGeneral } = calcularTotales();
+      const ventasKey = `sys_ventas_${user}`;
+      const ventas = JSON.parse(localStorage.getItem(ventasKey) || '[]');
+
+      const nuevaVenta = {
+        id: Date.now(),
+        fecha: document.getElementById('invoice-date').value || new Date().toISOString().split('T')[0],
+        numero: document.getElementById('invoice-number').value || 'FAC-0000',
+        cliente: document.getElementById('client-name').value || 'Cliente General',
+        condicion: condicion,
+        monto: totalGeneral
+      };
+
+      ventas.push(nuevaVenta);
+      localStorage.setItem(ventasKey, JSON.stringify(ventas));
+
+      if (notificar) {
+        alert(`Venta registrada exitosamente como [${condicion}]. Total: ${currencyFormatter.format(totalGeneral)}`);
+      }
+    }
+
+    function venderACredito() {
+      guardarEnLocalStorage(true, 'Crédito');
+    }
+
+    function mostrarVentasSemanales(filtro = 'Todas') {
+      filtroActual = filtro;
+      const user = localStorage.getItem('sys_usuario_activo');
+      if (!user) return;
+
+      document.getElementById('sales-filter-select').value = filtro;
+
+      const ventasKey = `sys_ventas_${user}`;
+      let ventas = JSON.parse(localStorage.getItem(ventasKey) || '[]');
+
+      if (filtro !== 'Todas') {
+        ventas = ventas.filter(v => v.condicion === filtro);
+      }
+
+      const body = document.getElementById('weekly-sales-body');
+      body.innerHTML = '';
+
+      let totalAcumulado = 0;
+
+      ventas.forEach(v => {
+        totalAcumulado += v.monto;
+        const badgeClass = v.condicion === 'Crédito' ? 'badge-credito' : 'badge-contado';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${v.fecha}</td>
+          <td>${v.numero}</td>
+          <td>${v.cliente}</td>
+          <td><span class="badge-pago ${badgeClass}">${v.condicion}</span></td>
+          <td class="number-col">${currencyFormatter.format(v.monto)}</td>
+          <td class="no-print" style="text-align: center;">
+            <button class="btn btn-danger" onclick="eliminarRegistroVenta(${v.id})">✕</button>
+          </td>
+        `;
+        body.appendChild(tr);
+      });
+
+      document.getElementById('weekly-total-amount').textContent = currencyFormatter.format(totalAcumulado);
+      document.getElementById('sales-modal').classList.remove('hidden');
+    }
+
+    function eliminarRegistroVenta(id) {
+      const user = localStorage.getItem('sys_usuario_activo');
+      if (!user) return;
+
+      const ventasKey = `sys_ventas_${user}`;
+      let ventas = JSON.parse(localStorage.getItem(ventasKey) || '[]');
+      ventas = ventas.filter(v => v.id !== id);
+
+      localStorage.setItem(ventasKey, JSON.stringify(ventas));
+      mostrarVentasSemanales(filtroActual);
+    }
+
+    function cerrarModalVentas() {
+      document.getElementById('sales-modal').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
